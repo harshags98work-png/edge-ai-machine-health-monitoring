@@ -1,0 +1,74 @@
+name: edge-ai-machine-health-monitoring
+
+x-environment: &environment
+  MACHINE_ID: ${MACHINE_ID:-motor-demo-01}
+  SENSOR_SOURCE: ${SENSOR_SOURCE:-simulator}
+  SAMPLE_INTERVAL_SECONDS: ${SAMPLE_INTERVAL_SECONDS:-0.20}
+  WINDOW_SIZE: ${WINDOW_SIZE:-32}
+  PUBLISH_EVERY_SAMPLES: ${PUBLISH_EVERY_SAMPLES:-8}
+  MODEL_PATH: ${MODEL_PATH:-/app/models/machine_health.tflite}
+  MODEL_METADATA_PATH: ${MODEL_METADATA_PATH:-/app/models/model_metadata.json}
+  MQTT_HOST: ${MQTT_HOST:-mosquitto}
+  MQTT_PORT: ${MQTT_PORT:-1883}
+  MQTT_TOPIC_PREFIX: ${MQTT_TOPIC_PREFIX:-machines}
+  DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://health:health@postgres:5432/health}
+  DATABASE_URL_SYNC: ${DATABASE_URL_SYNC:-postgresql+psycopg://health:health@postgres:5432/health}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: health
+      POSTGRES_USER: health
+      POSTGRES_PASSWORD: health
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U health -d health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  api:
+    build: .
+    environment: *environment
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/live')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  cloud-ingestor:
+    build: .
+    command: ["python", "-m", "edge_health.ingestor"]
+    environment: *environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
+
+  edge-agent:
+    build: .
+    command: ["python", "-m", "edge_health.edge_agent"]
+    environment: *environment
+    depends_on:
+      mosquitto:
+        condition: service_started
+
+volumes:
+  postgres-data:
