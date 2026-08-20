@@ -1,0 +1,34 @@
+{
+  "model_version": "synthetic-health-v1",
+  "model_sha256": "e6e8410c98746c8ee26137be9b63406ee050e0b83d82a9e8571d34dd5622f445",
+  "test_samples": 300,
+  "accuracy": 1.0,
+  "per_class_recall": {
+    "healthy": 1.0,
+    "warning": 1.0,
+    "critical": 1.0
+  },
+  "confusion_matrix": [
+    [
+      100,
+      0,
+      0
+    ],
+    [
+      0,
+      100,
+      0
+    ],
+    [
+      0,
+      0,
+      100
+    ]
+  ],
+  "classes": [
+    "healthy",
+    "warning",
+    "critical"
+  ],
+  "scope": "synthetic pipeline validation only"
+}
